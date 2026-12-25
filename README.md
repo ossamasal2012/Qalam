@@ -13,7 +13,7 @@
 
 ## التشغيل محلياً
 ```bash
-npm install
+npm install --legacy-peer-deps
 npm run dev      # خادم التطوير على http://localhost:3000
 npm run lint     # فحص TypeScript
 npm run build    # بناء نسخة الإنتاج في dist/
@@ -28,4 +28,10 @@ npx --yes tsx --test src/utils/core.test.ts
 ```
 
 ## النشر عبر GitHub Pages
-المشروع يحتوي على ملف `.github/workflows/deploy.yml` جاهز للبناء والنشر التلقائي إلى GitHub Pages عند الدفع إلى فرع `main` باستخدام `VITE_BASE_PATH=./` لضمان عمل جميع المسارات والملفات والأيقونات بشكل صحيح.
+المشروع يحتوي على ملف `.github/workflows/deploy.yml` جاهز للبناء والنشر التلقائي إلى GitHub Pages عند الدفع إلى فرع `main` أو `master` باستخدام `VITE_BASE_PATH=./` لضمان عمل جميع المسارات والملفات والأيقونات بشكل صحيح.
+
+لتجنّب ظهور صفحة بيضاء عند النشر:
+1. افتح مستودعك في GitHub ثم اذهب إلى **Settings → Pages**.
+2. تحت خيار **Build and deployment → Source** اختر **GitHub Actions** (لا تختَر *Deploy from a branch* لأن المتصفح لا يستطيع تشغيل ملفات `/src/main.tsx` الخام قبل البناء).
+3. تأكد من وجود المجلد المخفي `.github/workflows/deploy.yml` ضمن الملفات المرفوعة (عند الرفع عبر المتصفح قد يتم تجاهل المجلدات التي تبدأ بنقطة `.`؛ استخدم Git أو `git push` أو ارفع الملف داخل `.github/workflows/` مباشرة).
+4. افتح تبويب **Actions** وتأكد من نجاح عملية **Build and Deploy Qalam to GitHub Pages** ثم افتح الرابط الناتج.

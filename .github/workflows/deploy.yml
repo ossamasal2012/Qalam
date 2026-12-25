@@ -2,7 +2,7 @@ name: Build and Deploy Qalam to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
@@ -22,14 +22,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npx --yes tsx --test src/utils/core.test.ts
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+          fi
+      - name: Typecheck
+        run: npm run lint
+      - name: Run unit tests
+        run: npx tsx --test src/utils/core.test.ts
       - name: Build production bundle
         env:
           VITE_BASE_PATH: ./
         run: npm run build
+      - name: Ensure .nojekyll exists
+        run: touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
