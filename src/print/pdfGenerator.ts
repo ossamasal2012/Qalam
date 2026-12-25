@@ -1,5 +1,5 @@
 import type {DocumentRecord} from '../document-model/types';
-import {escapeHtml, sanitizeFileName} from '../utils/sanitize';
+import {escapeHtml, sanitizeFileName, sanitizeImportedHtml} from '../utils/sanitize';
 import {formatPageNumber} from '../utils/metrics';
 import {
   buildPhysicalSheets,
@@ -300,7 +300,7 @@ export function buildSheetMarkup(
         return `<div style="position:absolute;left:${col * cellW}mm;top:${row * cellH}mm;width:${cellW}mm;height:${cellH}mm;${borderStyle}background:${pageBg};"></div>`;
       }
 
-      const content = logicalPages[cell.pageNumber - 1] ?? '';
+      const content = sanitizeImportedHtml(logicalPages[cell.pageNumber - 1] ?? '');
       const margins = buildEffectiveMarginsMm(doc, printSettings, cell.pageNumber);
       const mScale = sheet.cols > 1 ? 1 / sheet.cols : 1;
       const showHeader = printSettings.includeHeaderFooter && doc.pageSettings.headerText && !(doc.pageSettings.differentFirstPage && cell.pageNumber === 1);
@@ -441,15 +441,51 @@ ${printScript}
 </html>`;
 }
 
-function normalizeToXhtml(html: string): string {
+const XML_NAMED_ENTITIES: Record<string, string> = {
+  nbsp: '&#160;',
+  mdash: '&#8212;',
+  ndash: '&#8211;',
+  laquo: '&#171;',
+  raquo: '&#187;',
+  lsquo: '&#8216;',
+  rsquo: '&#8217;',
+  ldquo: '&#8220;',
+  rdquo: '&#8221;',
+  hellip: '&#8230;',
+  bull: '&#8226;',
+  middot: '&#183;',
+  copy: '&#169;',
+  reg: '&#174;',
+  trade: '&#8482;',
+  times: '&#215;',
+  divide: '&#247;',
+  plusmn: '&#177;',
+  deg: '&#176;',
+  sect: '&#167;',
+  para: '&#182;',
+  euro: '&#8364;',
+  pound: '&#163;',
+  yen: '&#165;',
+  cent: '&#162;',
+  rarr: '&#8594;',
+  larr: '&#8592;',
+  harr: '&#8596;',
+};
+
+const XML_SAFE_ENTITIES = new Set(['amp', 'lt', 'gt', 'quot', 'apos']);
+
+export function normalizeToXhtml(html: string): string {
   return html
-    .replace(/&nbsp;/gi, '&#160;')
-    .replace(/&mdash;/gi, '&#8212;')
-    .replace(/&ndash;/gi, '&#8211;')
-    .replace(/&laquo;/gi, '&#171;')
-    .replace(/&raquo;/gi, '&#187;')
-    .replace(/&(?!#?\w+;)/g, '&amp;')
-    .replace(/<(br|hr|img|input|meta|link)(\b[^>]*?)(?<!\/)>/gi, '<$1$2/>');
+    .replace(/&([a-zA-Z]+);/g, (match, name: string) => {
+      const lower = name.toLowerCase();
+      if (XML_SAFE_ENTITIES.has(lower)) return match;
+      return XML_NAMED_ENTITIES[lower] ?? `&amp;${name};`;
+    })
+    .replace(/&(?!#(?:\d+|x[0-9a-fA-F]+);|[a-zA-Z]+;)/g, '&amp;')
+    .replace(
+      /<(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)(\b(?:"[^"]*"|'[^']*'|[^'">])*?)(\/?)>/gi,
+      (_match, tag: string, attrs: string) => `<${tag}${attrs}/>`
+    );
 }
 
 /**
@@ -481,15 +517,14 @@ async function renderSheetToJpeg(
     `<foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject>` +
     `</svg>`;
 
-  const svgBlob = new Blob([svg], {type: 'image/svg+xml;charset=utf-8'});
-  const url = URL.createObjectURL(svgBlob);
-
-  try {
+  const rasterizeSvgString = async (svgStr: string): Promise<PdfJpegPage> => {
+    // Use UTF-8 data URI (NOT Blob URL) so Chromium never taints the canvas on toDataURL()!
+    const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgStr)}`;
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
       el.onerror = () => reject(new Error('SVG sheet rasterization failed'));
-      el.src = url;
+      el.src = svgDataUrl;
     });
 
     const canvas = document.createElement('canvas');
@@ -510,8 +545,17 @@ async function renderSheetToJpeg(
       widthMm: totalWMm,
       heightMm: totalHMm,
     };
-  } finally {
-    URL.revokeObjectURL(url);
+  };
+
+  try {
+    return await rasterizeSvgString(svg);
+  } catch (err) {
+    // Fallback if a cross-origin external <img src="https://..."> tainted the canvas: strip remote img tags and retry
+    const strippedSvg = svg.replace(/<img\b[^>]*src="https?:\/\/[^"]*"[^>]*\/?>/gi, '');
+    if (strippedSvg !== svg) {
+      return rasterizeSvgString(strippedSvg);
+    }
+    throw err;
   }
 }
 

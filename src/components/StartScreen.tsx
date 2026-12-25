@@ -543,7 +543,7 @@ export function StartScreen({
                             {doc.pinned && !doc.deletedAt && <Pin className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
                           </div>
                           <div className="text-[11px] text-[var(--qalam-muted)] tabular-nums">
-                            {doc.wordCount.toLocaleString()} {t.words} · {doc.pageCount} {t.pages} · {formatFileSize(doc.sizeBytes)}
+                            {doc.wordCount.toLocaleString()} {t.words} · {doc.pageCount} {t.pages} · <span dir="ltr" className="inline-block">{formatFileSize(doc.sizeBytes)}</span>
                           </div>
                           <div className="text-[11px] text-[var(--qalam-muted)]">
                             {formatDate(doc.updatedAt)}

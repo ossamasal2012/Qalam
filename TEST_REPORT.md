@@ -88,8 +88,35 @@ npx --yes tsx --test src/utils/core.test.ts
 
 ---
 
-## 6. القيود المعروفة (Honest Limitations)
+## 6. التدقيق الشامل النهائي (Print Studio + التوافق + الأمان + الإصلاحات)
+
+### أخطاء حقيقية اكتُشفت وأُصلحت خلال التدقيق
+1. **[حرج] تسميم Canvas عند تصدير PDF (`SecurityError: Tainted canvases may not be exported`):** في `src/print/pdfGenerator.ts` كان استخدام `URL.createObjectURL(svgBlob)` مع `<foreignObject>` يتسبب في حظر `canvas.toDataURL()`. **الإصلاح:** التحويل إلى `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgStr)}` مع مسار احتياطي لتجريد الصور الخارجية عند الحاجة.
+2. **[حرج] فشل تحليل XML في الصفحة الثانية التي تحتوي جدولاً (`Opening and ending tag mismatch: col and colgroup`):** كانت دالة `normalizeToXhtml` لا تُغلق وسم `<col>` (وبقية وسوم HTML5 الفارغة) ذاتياً، ولا تحوّل الكيانات المسمّاة (`&copy;`, `&times;`, إلخ) إلى مراجع رقمية صالحة في XML. **الإصلاح:** تعميم الإغلاق الذاتي لجميع وسوم HTML5 الفارغة الـ 14 ودعم الكيانات المسمّاة والأرقام، وإضافة اختبار انحدار في `src/print/printEngine.test.ts`.
+3. **[أمان عميق] تعقيم المحتوى داخل `buildSheetMarkup`:** تمرير أجزاء الصفحات عبر `sanitizeImportedHtml` كطبقة حماية إضافية قبل حقنها داخل ألواح الطباعة.
+4. **[متوسط] تجاهل الأعمدة الفارغة في ترويسة ملفات Excel (`.xlsx`):** في `src/utils/xlsxParser.ts` كان `matrix[0].map(...)` يتخطّى الخلايا الفارغة في المصفوفات المتناثرة. **الإصلاح:** استبداله بـ `Array.from({length: matrix[0].length}, (_, i) => matrix[0][i] || \`Column_${i + 1}\`)` مع اختبار انحدار.
+5. **[متوسط] نقص اختبارات CI في `.github/workflows/deploy.yml`:** كان يشغّل `core.test.ts` فقط. **الإصلاح:** إضافة `enhancements.test.ts` و`printEngine.test.ts`.
+6. **[منخفض] اتجاه النصوص المختلطة (RTL/LTR):** عزل `dir="ltr"` على حجم الملف في `StartScreen.tsx` (`7.5 KB`)، وعلى شارة `1-Up` في `PrintStudioModal.tsx`، وإضافة `direction:ltr` على `<svg>` علامات المطبعة في `printEngine.ts`.
+
+### نتائج التحقق النهائية (جميعها ناجحة)
+- **اختبارات الوحدات (`node:test`):** **23 / 23 PASS** (`core.test.ts`, `enhancements.test.ts`, `printEngine.test.ts`).
+- **البناء والتدقيق:** `compile_applet` **PASS** · `lint_applet` (`tsc --noEmit`) **0 أخطاء**.
+- **بناء GitHub Pages (`VITE_BASE_PATH=./ npm run build`):** **PASS** مع وجود `dist/.nojekyll` ومسارات نسبية `./` لكل الأصول والأيقونات و`manifest.webmanifest` و`registerSW.js`.
+- **تصدير PDF المباشر داخل Chromium الفعلي (`preset-press` — صفحتان مع جدول Tiptap في الصفحة 2):**
+  - النوع: `application/pdf` · الحجم: **`622,013 bytes`**
+  - الترويسة والنهاية: `%PDF-1.4\n` … `%%EOF\n` (**صالح**)
+  - عدد الصفحات: **`/Count 2`** و**2** كائن `/Type /Page` بضغط `/DCTDecode`
+  - فحص جدول `xref`: `startxref = 621767` مطابق تماماً لموضع `xref`، و**0 أخطاء** في إزاحة البايتات (`badOffsets: 0`).
+  - ظهور المهمة فعلياً داخل تبويب **السجل** في استوديو الطباعة.
+- **تصدير كتيّب عربي (`preset-booklet-rtl`):** ملف HTML مستقل صالح (`15,148 bytes` مع علامات SVG) + ملف PDF كتيّب فعلي (`305,531 bytes`).
+- **التنقل والواجهة:** `Ctrl+P` يفتح الاستوديو مباشرة داخل الموقع · زر `ملف → طباعة ومعاينة PDF` يظهر `backstage-open-print-studio` · `StartScreen` يعرض `7.5 KB` بـ `dir="ltr"` · **أخطاء وتحذيرات Console: `0 Errors, 0 Warnings`**.
+- **ملفات التصدير الأخرى (Node audit):** DOCX ZIP (`15,359 bytes`: `footnotes`, `titlePg`, `tcMar`, `header1/2`, `footer1`, `pageBreak`) · ODT ZIP (`3,401 bytes`: `mimetype`, نص عربي، جدول).
+
+---
+
+## 7. القيود المعروفة (Honest Limitations)
 
 - **ملفات Word الثنائية القديمة (`.doc`):** غير مدعومة مباشرة؛ يُنصح بتحويلها إلى `.docx`.
 - **التشفير بكلمة مرور OOXML داخل `.docx`:** وضع "القراءة فقط" محلي داخل المتصفح، وللمشاركة المشفّرة يُستخدم "النسخ الاحتياطي المشفّر (`AES-256-GCM`)" بصيغة `.qalam.enc.json`.
 - **التعاون الفوري متعدد المستخدمين (WebSocket):** مفصول معمارياً تحت `server/collaboration/` وغير مُفعّل في النشر الثابت المحلي.
+

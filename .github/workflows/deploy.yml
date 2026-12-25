@@ -32,7 +32,7 @@ jobs:
       - name: Typecheck
         run: npm run lint
       - name: Run unit tests
-        run: npx tsx --test src/utils/core.test.ts
+        run: npx tsx --test src/utils/core.test.ts src/utils/enhancements.test.ts src/print/printEngine.test.ts
       - name: Build production bundle
         env:
           VITE_BASE_PATH: ./

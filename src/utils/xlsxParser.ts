@@ -133,7 +133,7 @@ export async function parseXlsxBuffer(buffer: ArrayBuffer | Uint8Array): Promise
     return {headers: [], rows: [], sheetName};
   }
 
-  const headers = matrix[0].map((h, i) => h || `Column_${i + 1}`);
+  const headers = Array.from({length: matrix[0].length}, (_, i) => matrix[0][i] || `Column_${i + 1}`);
   const rows = matrix.slice(1).map((r) => {
     const rec: Record<string, string> = {};
     headers.forEach((h, idx) => {

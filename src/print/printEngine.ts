@@ -596,7 +596,7 @@ export function buildSheetSvgMarks(
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
     parts.push(
-      `<text x="${x0}" y="${totalH - 3.2}" font-size="2.7" font-family="ui-monospace, monospace" fill="#334155" direction="ltr" text-anchor="start" unicode-bidi="embed">${safeSlug}</text>`
+      `<text x="${x0}" y="${totalH - 3.2}" font-size="2.7" font-family="ui-monospace, monospace" fill="#334155" text-anchor="start" style="direction:ltr;unicode-bidi:isolate;">${safeSlug}</text>`
     );
   }
 
@@ -617,7 +617,7 @@ export function buildSheetSvgMarks(
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" ` +
-    `width="100%" height="100%" style="position:absolute;inset:0;pointer-events:none;z-index:20;overflow:visible;">` +
+    `width="100%" height="100%" style="position:absolute;inset:0;pointer-events:none;z-index:20;overflow:visible;direction:ltr;">` +
     parts.join('') +
     `</svg>`
   );

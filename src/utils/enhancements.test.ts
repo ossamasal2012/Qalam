@@ -98,3 +98,19 @@ test('expanded spellcheck catches Arabic & English common errors', () => {
   assert.ok(words.includes('teh'));
   assert.ok(words.includes('enviroment'));
 });
+
+test('xlsxParser fills missing sparse headers with Column_N instead of array holes', async () => {
+  const zip = new JSZip();
+  zip.file(
+    'xl/worksheets/sheet1.xml',
+    '<worksheet><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Name</t></is></c><c r="C1" t="inlineStr"><is><t>City</t></is></c></row>' +
+      '<row r="2"><c r="A2" t="inlineStr"><is><t>Ali</t></is></c><c r="C2" t="inlineStr"><is><t>Riyadh</t></is></c></row>' +
+      '</sheetData></worksheet>'
+  );
+  const buffer = await zip.generateAsync({type: 'uint8array'});
+  const parsed = await parseXlsxBuffer(buffer);
+  assert.deepEqual(parsed.headers, ['Name', 'Column_2', 'City']);
+  assert.equal(parsed.rows[0].Column_2, '');
+  assert.equal(parsed.rows[0].City, 'Riyadh');
+});

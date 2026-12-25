@@ -10,7 +10,7 @@ import {
   parsePageRange,
   resolvePagesToPrint,
 } from './printEngine';
-import {buildPdfFromJpegs} from './pdfGenerator';
+import {buildPdfFromJpegs, normalizeToXhtml} from './pdfGenerator';
 import {DEFAULT_PRINT_SETTINGS} from './printTypes';
 
 test('parsePageRange handles Latin, Arabic-Indic digits, ranges, and deduplication', () => {
@@ -158,3 +158,15 @@ test('buildPdfFromJpegs creates valid PDF 1.4 binary with exact page count and x
   assert.ok(text.includes('xref\n0 9\n'));
   assert.ok(text.endsWith('%%EOF\n'));
 });
+
+test('normalizeToXhtml self-closes all HTML5 void tags including Tiptap <col> and escapes non-XML entities', () => {
+  const raw =
+    '<colgroup><col style="width:120px"><col></colgroup>' +
+    '<p>A&nbsp;B &copy; 2026 &mdash; 1 &times; 2 &amp; &lt;ok&gt; &unknownent; &#x200F;</p>' +
+    '<br><hr class="x"><img src="a.png" alt="a>b">';
+  const xhtml = normalizeToXhtml(raw);
+  assert.ok(xhtml.includes('<colgroup><col style="width:120px"/><col/></colgroup>'));
+  assert.ok(xhtml.includes('A&#160;B &#169; 2026 &#8212; 1 &#215; 2 &amp; &lt;ok&gt; &amp;unknownent; &#x200F;'));
+  assert.ok(xhtml.includes('<br/><hr class="x"/><img src="a.png" alt="a>b"/>'));
+});
+

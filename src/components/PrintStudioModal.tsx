@@ -1393,7 +1393,7 @@ export function PrintStudioModal({
                   ? isAr ? `كتيب ${ps.bookletBinding === 'rtl' ? 'عربي' : 'إنجليزي'}` : 'Booklet'
                   : ps.impositionMode === 'poster'
                     ? isAr ? `ملصق ${ps.posterCols}×${ps.posterRows}` : `Poster ${ps.posterCols}x${ps.posterRows}`
-                    : `${ps.pagesPerSheet}-Up`}
+                    : <span dir="ltr" className="inline-block">{`${ps.pagesPerSheet}-Up`}</span>}
               </span>
             </div>
 
