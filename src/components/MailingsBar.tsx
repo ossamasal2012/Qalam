@@ -3,6 +3,7 @@ import {ChevronLeft, ChevronRight, Download, Eye, FileSpreadsheet, Play, Upload,
 import type {AppSettings, DocumentRecord} from '../document-model/types';
 import {getTranslations} from '../localization/i18n';
 import {parseCsv, serializeToCsv} from '../utils/csv';
+import {parseXlsxBuffer} from '../utils/xlsxParser';
 
 interface MailingsBarProps {
   doc: DocumentRecord;
@@ -26,9 +27,16 @@ export function MailingsBar({
   const mm = doc.mailMerge;
   const activeRecord = mm.records[mm.activeRecordIndex] || {};
 
-  const handleCsvUpload = async (file: File) => {
-    const text = await file.text();
-    const parsed = parseCsv(text);
+  const handleSpreadsheetUpload = async (file: File) => {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    let parsed: {headers: string[]; rows: Record<string, string>[]};
+    if (ext === 'xlsx') {
+      const buf = await file.arrayBuffer();
+      parsed = await parseXlsxBuffer(buf);
+    } else {
+      const text = await file.text();
+      parsed = parseCsv(text);
+    }
     if (parsed.headers.length > 0 && parsed.rows.length > 0) {
       onUpdateMailMerge({
         enabled: true,
@@ -55,11 +63,11 @@ export function MailingsBar({
       <input
         ref={fileRef}
         type="file"
-        accept=".csv,text/csv"
+        accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) handleCsvUpload(f);
+          if (f) void handleSpreadsheetUpload(f);
           e.target.value = '';
         }}
       />
@@ -81,7 +89,7 @@ export function MailingsBar({
             className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded border border-[var(--qalam-border)] hover:bg-black/5 dark:hover:bg-white/10 font-medium"
           >
             <Upload className="w-3.5 h-3.5" />
-            {t.importCsv}
+            {settings.uiLanguage === 'ar' ? 'استيراد CSV / Excel' : 'Import CSV / Excel'}
           </button>
           <button
             type="button"

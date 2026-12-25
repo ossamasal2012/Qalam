@@ -33,6 +33,9 @@
   body,
   #root {
     height: 100%;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
     font-family: var(--font-ui);
     background-color: var(--qalam-canvas);
     color: var(--qalam-text);

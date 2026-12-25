@@ -258,8 +258,10 @@ export function DocumentEditor({
                   className="min-h-[18px] text-[11px] text-slate-500 flex items-center justify-between gap-2 cursor-text"
                   title={t.headerPlaceholder}
                 >
-                  <span className="truncate">{doc.pageSettings.headerText}</span>
-                  {showTopNum && (
+                  <span className="truncate">
+                    {doc.pageSettings.differentFirstPage ? '' : doc.pageSettings.headerText}
+                  </span>
+                  {showTopNum && !doc.pageSettings.differentFirstPage && (
                     <span className={`tabular-nums shrink-0 ${numAlignClass(doc.pageSettings.pageNumberPosition)}`}>
                       {pageNumberLabel}
                     </span>
@@ -292,28 +294,86 @@ export function DocumentEditor({
             </div>
           )}
 
-          {/* Visual multi-page horizontal dividers for Print Layout */}
+          {/* True Separate Page Sheets: visual gap bridges & per-page headers/footers */}
           {!isFluid &&
             settings.keepPageGap &&
             measuredPages > 1 &&
             Array.from({length: measuredPages - 1}).map((_, idx) => {
-              const topPx = (idx + 1) * pageDims.heightPx;
+              const pageBreakTop = (idx + 1) * pageDims.heightPx;
+              const prevPageNum = idx + 1;
+              const nextPageNum = idx + 2;
+              const prevFormatted = formatPageNumber(
+                (doc.pageSettings.pageNumberStart || 1) + idx,
+                doc.pageSettings.pageNumberFormat
+              );
+              const nextFormatted = formatPageNumber(
+                (doc.pageSettings.pageNumberStart || 1) + idx + 1,
+                doc.pageSettings.pageNumberFormat
+              );
+              const totalFormatted = formatPageNumber(
+                (doc.pageSettings.pageNumberStart || 1) + measuredPages - 1,
+                doc.pageSettings.pageNumberFormat
+              );
+
+              const hidePrevFooter = doc.pageSettings.differentFirstPage && prevPageNum === 1;
+              const hidePrevNum = doc.pageSettings.hidePageNumberOnFirst && prevPageNum === 1;
+              const prevFooterTxt =
+                doc.pageSettings.differentOddEven && prevPageNum % 2 === 0
+                  ? doc.pageSettings.footerEvenText || doc.pageSettings.footerText
+                  : doc.pageSettings.footerText;
+              const nextHeaderTxt =
+                doc.pageSettings.differentOddEven && nextPageNum % 2 === 0
+                  ? doc.pageSettings.headerEvenText || doc.pageSettings.headerText
+                  : doc.pageSettings.headerText;
+
               return (
                 <div
                   key={idx}
-                  className="qalam-visual-page-guide no-print pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center"
-                  style={{top: `${topPx}px`}}
+                  className="qalam-visual-page-guide no-print pointer-events-none absolute inset-x-0 z-20"
+                  style={{top: `${pageBreakTop - 36}px`}}
                   aria-hidden="true"
                 >
-                  <div className="w-full h-3 bg-[var(--qalam-canvas)] border-y border-slate-300/70 shadow-inner" />
-                  <span className="absolute -top-2.5 px-2 py-0.5 text-[10px] font-medium bg-white text-slate-500 border border-slate-300 rounded shadow-sm tabular-nums">
-                    {t.statusPage} {formatPageNumber(idx + 2, doc.pageSettings.pageNumberFormat)}
-                  </span>
+                  {/* Footer strip of page k */}
+                  <div
+                    className="h-9 flex items-end pb-2 justify-between text-[11px] text-slate-500 border-t border-slate-100/70"
+                    style={{
+                      backgroundColor: doc.pageSettings.pageColor || '#FFFFFF',
+                      paddingLeft: `${pageDims.marginLeftPx}px`,
+                      paddingRight: `${pageDims.marginRightPx}px`,
+                    }}
+                  >
+                    <span className="truncate">{hidePrevFooter ? '' : prevFooterTxt}</span>
+                    {doc.pageSettings.showPageNumbers && !hidePrevFooter && !hidePrevNum && doc.pageSettings.pageNumberPosition.startsWith('bottom') && (
+                      <span className="tabular-nums shrink-0">
+                        {t.statusPage} {prevFormatted} {t.statusOf} {totalFormatted}
+                      </span>
+                    )}
+                  </div>
+                  {/* Separate page card gap (shows canvas background with realistic shadow) */}
+                  <div className="h-5 w-full bg-[var(--qalam-canvas)] shadow-[inset_0_5px_6px_-4px_rgba(0,0,0,0.18),inset_0_-5px_6px_-4px_rgba(0,0,0,0.18)] flex items-center justify-center">
+                    <span className="px-2 py-0 text-[9.5px] font-medium text-[var(--qalam-muted)] tabular-nums">
+                      {t.statusPage} {nextFormatted}
+                    </span>
+                  </div>
+                  {/* Header strip of page k+1 */}
+                  <div
+                    className="h-8 flex items-start pt-2 justify-between text-[11px] text-slate-500 border-b border-slate-100/70"
+                    style={{
+                      backgroundColor: doc.pageSettings.pageColor || '#FFFFFF',
+                      paddingLeft: `${pageDims.marginLeftPx}px`,
+                      paddingRight: `${pageDims.marginRightPx}px`,
+                    }}
+                  >
+                    <span className="truncate">{nextHeaderTxt}</span>
+                    {doc.pageSettings.showPageNumbers && doc.pageSettings.pageNumberPosition.startsWith('top') && (
+                      <span className="tabular-nums shrink-0">{nextFormatted}</span>
+                    )}
+                  </div>
                 </div>
               );
             })}
 
-          {/* Footer Band */}
+          {/* Footer Band (Last page footer or Page 1 when single page) */}
           {!isFluid && (
             <div
               className="absolute inset-x-0 bottom-0 z-10 px-[inherit] pb-3 pt-1.5 border-t border-transparent hover:border-slate-200 transition-colors"
@@ -347,17 +407,34 @@ export function DocumentEditor({
                   className="min-h-[18px] text-[11px] text-slate-500 flex items-center justify-between gap-2 cursor-text"
                   title={t.footerPlaceholder}
                 >
-                  <span className="truncate">{doc.pageSettings.footerText}</span>
-                  {showBottomNum && (
-                    <span
-                      className={`tabular-nums shrink-0 ${
-                        doc.pageSettings.pageNumberPosition === 'bottom-center' ? 'mx-auto' : ''
-                      }`}
-                    >
-                      {t.statusPage} {pageNumberLabel} {t.statusOf}{' '}
-                      {formatPageNumber(measuredPages, doc.pageSettings.pageNumberFormat)}
-                    </span>
-                  )}
+                  <span className="truncate">
+                    {doc.pageSettings.differentFirstPage && measuredPages === 1
+                      ? ''
+                      : doc.pageSettings.differentOddEven && measuredPages % 2 === 0
+                        ? doc.pageSettings.footerEvenText || doc.pageSettings.footerText
+                        : doc.pageSettings.footerText}
+                  </span>
+                  {doc.pageSettings.showPageNumbers &&
+                    !(doc.pageSettings.hidePageNumberOnFirst && measuredPages === 1) &&
+                    !(doc.pageSettings.differentFirstPage && measuredPages === 1) &&
+                    doc.pageSettings.pageNumberPosition.startsWith('bottom') && (
+                      <span
+                        className={`tabular-nums shrink-0 ${
+                          doc.pageSettings.pageNumberPosition === 'bottom-center' ? 'mx-auto' : ''
+                        }`}
+                      >
+                        {t.statusPage}{' '}
+                        {formatPageNumber(
+                          (doc.pageSettings.pageNumberStart || 1) + measuredPages - 1,
+                          doc.pageSettings.pageNumberFormat
+                        )}{' '}
+                        {t.statusOf}{' '}
+                        {formatPageNumber(
+                          (doc.pageSettings.pageNumberStart || 1) + measuredPages - 1,
+                          doc.pageSettings.pageNumberFormat
+                        )}
+                      </span>
+                    )}
                 </div>
               )}
             </div>
@@ -365,7 +442,7 @@ export function DocumentEditor({
         </div>
 
         {/* Multi-page layout hint badge when two/multi view active */}
-        {!isWebLike && pageLayout !== 'single' && (
+        {!isFluid && pageLayout !== 'single' && (
           <div className="no-print mt-3 text-center text-[11px] text-[var(--qalam-muted)] tabular-nums">
             {pageLayout === 'two' ? t.twoPages : t.multiPages} · {measuredPages} {t.pages}
           </div>

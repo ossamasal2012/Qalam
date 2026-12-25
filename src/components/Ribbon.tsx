@@ -118,6 +118,7 @@ interface RibbonProps {
   onInsertMergeField: (field: string) => void;
   onPastePlain: () => void;
   onChangeCase: (mode: 'upper' | 'lower' | 'title') => void;
+  onArabicTransform: (mode: 'stripTashkeel' | 'toHindi' | 'toLatin') => void;
 }
 
 function RibbonGroup({label, children}: {label: string; children: React.ReactNode}) {
@@ -268,9 +269,9 @@ export function Ribbon(props: RibbonProps) {
   };
 
   return (
-    <div className="no-print bg-[var(--qalam-surface-subtle)] border-b border-[var(--qalam-border)] shrink-0 select-none">
+    <div className="no-print w-full max-w-full overflow-hidden bg-[var(--qalam-surface-subtle)] border-b border-[var(--qalam-border)] shrink-0 select-none">
       {/* Ribbon Tab Bar */}
-      <div className="flex items-center justify-between gap-2 px-2 h-8 border-b border-[var(--qalam-border)] overflow-x-auto qalam-scroll">
+      <div className="flex items-center justify-between gap-2 px-2 h-8 min-w-0 border-b border-[var(--qalam-border)] overflow-x-auto qalam-scroll">
         <div className="flex items-center gap-0.5 shrink-0" role="tablist">
           {mainTabs.map((tab) =>
             tab.isFile ? (
@@ -997,6 +998,41 @@ export function Ribbon(props: RibbonProps) {
               </RibbonGroup>
               <RibbonGroup label={t.grpCompare}>
                 <BigBtn icon={GitCompare} label={t.compareDocs} onClick={() => props.onOpenDialog('compare')} />
+              </RibbonGroup>
+              <RibbonGroup label={settings.uiLanguage === 'ar' ? 'أدوات العربية' : 'Arabic Tools'}>
+                <div className="flex flex-col gap-0.5 justify-center">
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    data-testid="btn-strip-tashkeel"
+                    onClick={() => props.onArabicTransform('stripTashkeel')}
+                    className="px-2 py-0.5 text-[11px] rounded border border-[var(--qalam-border)] bg-[var(--qalam-surface)] hover:border-[#185ABD] hover:bg-[var(--qalam-accent-soft)] whitespace-nowrap disabled:opacity-40"
+                  >
+                    {settings.uiLanguage === 'ar' ? 'إزالة التشكيل' : 'Strip Tashkeel'}
+                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={readOnly}
+                      data-testid="btn-digits-hindi"
+                      onClick={() => props.onArabicTransform('toHindi')}
+                      className="flex-1 px-1.5 py-0.5 text-[10.5px] font-semibold rounded border border-[var(--qalam-border)] bg-[var(--qalam-surface)] hover:border-[#185ABD] whitespace-nowrap disabled:opacity-40"
+                      title={settings.uiLanguage === 'ar' ? 'تحويل الأرقام إلى هندية (٠-٩)' : 'Convert digits to Arabic-Indic'}
+                    >
+                      ١٢٣
+                    </button>
+                    <button
+                      type="button"
+                      disabled={readOnly}
+                      data-testid="btn-digits-latin"
+                      onClick={() => props.onArabicTransform('toLatin')}
+                      className="flex-1 px-1.5 py-0.5 text-[10.5px] font-semibold rounded border border-[var(--qalam-border)] bg-[var(--qalam-surface)] hover:border-[#185ABD] whitespace-nowrap disabled:opacity-40"
+                      title={settings.uiLanguage === 'ar' ? 'تحويل الأرقام إلى لاتينية (0-9)' : 'Convert digits to Latin'}
+                    >
+                      123
+                    </button>
+                  </div>
+                </div>
               </RibbonGroup>
             </>
           )}

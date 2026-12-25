@@ -37,6 +37,8 @@ interface BackstageViewProps {
   onCreateSnapshot: () => void;
   onRestoreSnapshot: (snap: VersionSnapshot) => void;
   onOpenSettings: () => void;
+  onExportEncrypted: (password: string) => Promise<void>;
+  onOpenPrintStudio: () => void;
 }
 
 export function BackstageView({
@@ -54,9 +56,15 @@ export function BackstageView({
   onCreateSnapshot,
   onRestoreSnapshot,
   onOpenSettings,
+  onExportEncrypted,
+  onOpenPrintStudio,
 }: BackstageViewProps) {
   const t = getTranslations(settings.uiLanguage);
   const [section, setSection] = useState<BackstageSection>('info');
+  const [encPassword, setEncPassword] = useState('');
+  const [encConfirm, setEncConfirm] = useState('');
+  const [encError, setEncError] = useState('');
+  const [encBusy, setEncBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const BackIcon = settings.uiLanguage === 'ar' ? ArrowRight : ArrowLeft;
 
@@ -81,7 +89,7 @@ export function BackstageView({
   };
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex bg-[var(--qalam-surface)] text-[var(--qalam-text)]">
+    <div className="no-print fixed inset-0 z-50 flex flex-col sm:flex-row bg-[var(--qalam-surface)] text-[var(--qalam-text)] overflow-hidden">
       <input
         ref={fileRef}
         type="file"
@@ -98,17 +106,17 @@ export function BackstageView({
       />
 
       {/* Sapphire Backstage Rail */}
-      <aside className="w-48 sm:w-56 bg-[#185ABD] dark:bg-[#132238] text-white flex flex-col py-4 shrink-0 select-none">
+      <aside className="w-full sm:w-56 bg-[#185ABD] dark:bg-[#132238] text-white flex flex-row sm:flex-col items-center sm:items-stretch py-2 sm:py-4 px-2 sm:px-0 shrink-0 select-none overflow-x-auto sm:overflow-y-auto qalam-scroll">
         <button
           type="button"
           onClick={onClose}
-          className="flex items-center gap-2 px-4 py-2 text-xs font-medium text-white/90 hover:bg-white/15 mb-3"
+          className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 text-xs font-medium text-white/90 hover:bg-white/15 sm:mb-3 shrink-0 rounded sm:rounded-none"
         >
-          <BackIcon className="w-4 h-4" />
+          <BackIcon className="w-4 h-4 shrink-0" />
           <span>{t.close}</span>
         </button>
 
-        <nav className="flex-1 flex flex-col gap-0.5 px-2">
+        <nav className="flex-1 flex flex-row sm:flex-col gap-1 sm:gap-0.5 sm:px-2 shrink-0">
           {nav.map((item) => {
             const Icon = item.icon;
             return (
@@ -116,7 +124,7 @@ export function BackstageView({
                 key={item.id}
                 type="button"
                 onClick={() => setSection(item.id)}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded text-sm transition-colors ${
+                className={`flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3 py-2 sm:py-2.5 rounded text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${
                   section === item.id ? 'bg-white/20 font-semibold' : 'text-white/85 hover:bg-white/10'
                 }`}
               >
@@ -126,12 +134,12 @@ export function BackstageView({
             );
           })}
 
-          <div className="my-2 border-t border-white/20" />
+          <div className="hidden sm:block my-2 border-t border-white/20" />
 
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex items-center gap-3 px-3 py-2.5 rounded text-sm text-white/85 hover:bg-white/10"
+            className="flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3 py-2 sm:py-2.5 rounded text-xs sm:text-sm whitespace-nowrap text-white/85 hover:bg-white/10 shrink-0"
           >
             <Upload className="w-4 h-4 shrink-0" />
             <span>{t.fileImport}</span>
@@ -143,7 +151,7 @@ export function BackstageView({
               onClose();
               onOpenSettings();
             }}
-            className="flex items-center gap-3 px-3 py-2.5 rounded text-sm text-white/85 hover:bg-white/10"
+            className="flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3 py-2 sm:py-2.5 rounded text-xs sm:text-sm whitespace-nowrap text-white/85 hover:bg-white/10 shrink-0"
           >
             <Settings className="w-4 h-4 shrink-0" />
             <span>{t.fileSettings}</span>
@@ -152,7 +160,7 @@ export function BackstageView({
           <button
             type="button"
             onClick={onGoHome}
-            className="flex items-center gap-3 px-3 py-2.5 rounded text-sm text-white/85 hover:bg-white/10"
+            className="flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3 py-2 sm:py-2.5 rounded text-xs sm:text-sm whitespace-nowrap text-white/85 hover:bg-white/10 shrink-0"
           >
             <FileText className="w-4 h-4 shrink-0" />
             <span>{t.fileClose}</span>
@@ -161,7 +169,7 @@ export function BackstageView({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto qalam-scroll p-6 sm:p-10">
+      <main className="flex-1 min-w-0 overflow-y-auto qalam-scroll p-4 sm:p-10">
         <div className="max-w-3xl space-y-6">
           {section === 'info' && (
             <>
@@ -317,8 +325,8 @@ export function BackstageView({
               <h1 className="text-2xl font-bold">{t.filePrint}</h1>
               <p className="text-sm text-[var(--qalam-muted)]">
                 {settings.uiLanguage === 'ar'
-                  ? 'يستخدم قلم محرك الطباعة المتجه للمتصفح للحفاظ على اتصال الحروف العربية ودقة الخطوط والجداول وفواصل الصفحات عند الطباعة أو الحفظ كـ PDF.'
-                  : 'Qalam uses the browser vector print pipeline so Arabic shaping, embedded fonts, tables, and page breaks stay razor-sharp when printing or saving as PDF.'}
+                  ? 'مطبعة قلم تمنحك استوديو طباعة احترافي داخل الموقع نفسه: معاينة حية للألواح، توليد PDF جاهز للمطبعة بدون نافذة المتصفح، فرض الكتيبات (Booklet RTL/LTR)، تخطيط N-Up وPoster، هوامش النزيف (Bleed)، علامات القص والتطابق وأشرطة CMYK، العلامة المائية والأختام، والقلب الأفقي للطباعة الحرارية.'
+                  : 'Qalam Print Studio gives you full in-app prepress controls: live sheet preview, direct print-ready PDF export, RTL/LTR booklet imposition, N-Up & poster tiling, bleed, crop/registration/CMYK marks, watermarks, stamps, and mirror flip.'}
               </p>
               <div className="p-4 rounded border border-[var(--qalam-border)] bg-[var(--qalam-surface-subtle)] text-xs grid grid-cols-2 gap-3 tabular-nums">
                 <div><strong>{t.pageSize}:</strong> {doc.pageSettings.size}</div>
@@ -328,14 +336,15 @@ export function BackstageView({
               </div>
               <button
                 type="button"
+                data-testid="backstage-open-print-studio"
                 onClick={() => {
                   onClose();
-                  setTimeout(() => window.print(), 180);
+                  onOpenPrintStudio();
                 }}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#185ABD] text-white font-semibold text-sm hover:bg-[#134A9E]"
               >
                 <Printer className="w-4 h-4" />
-                {t.printNow}
+                {settings.uiLanguage === 'ar' ? 'فتح مطبعة قلم (استوديو الطباعة الكامل)' : 'Open Qalam Print Studio'}
               </button>
             </div>
           )}
@@ -424,10 +433,88 @@ export function BackstageView({
                 />
               </label>
 
+              <form
+                className="p-4 rounded-md border border-[var(--qalam-border)] bg-[var(--qalam-surface-subtle)] space-y-3"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setEncError('');
+                  if (encPassword.length < 4) {
+                    setEncError(
+                      settings.uiLanguage === 'ar'
+                        ? 'كلمة المرور يجب أن تتكون من 4 أحرف على الأقل.'
+                        : 'Password must be at least 4 characters.'
+                    );
+                    return;
+                  }
+                  if (encPassword !== encConfirm) {
+                    setEncError(
+                      settings.uiLanguage === 'ar'
+                        ? 'كلمتا المرور غير متطابقتين.'
+                        : 'Passwords do not match.'
+                    );
+                    return;
+                  }
+                  try {
+                    setEncBusy(true);
+                    await onExportEncrypted(encPassword);
+                    setEncPassword('');
+                    setEncConfirm('');
+                  } catch (err) {
+                    setEncError(err instanceof Error ? err.message : 'Encryption failed');
+                  } finally {
+                    setEncBusy(false);
+                  }
+                }}
+              >
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">
+                      {settings.uiLanguage === 'ar' ? 'نسخة احتياطية مشفّرة (AES-256-GCM)' : 'Encrypted Backup (AES-256-GCM)'}
+                    </div>
+                    <div className="text-xs text-[var(--qalam-muted)]">
+                      {settings.uiLanguage === 'ar'
+                        ? 'يشفّر المستند بالكامل داخل المتصفح عبر Web Crypto API مع اشتقاق PBKDF2 قبل تنزيل الملف.'
+                        : 'Encrypts the entire document locally in your browser using Web Crypto AES-256-GCM and PBKDF2 before download.'}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="password"
+                    value={encPassword}
+                    onChange={(e) => setEncPassword(e.target.value)}
+                    placeholder={settings.uiLanguage === 'ar' ? 'كلمة المرور' : 'Password'}
+                    aria-label={settings.uiLanguage === 'ar' ? 'كلمة المرور' : 'Password'}
+                    className="h-9 w-full min-w-0 px-3 text-xs rounded border border-[var(--qalam-border)] bg-[var(--qalam-surface)]"
+                  />
+                  <input
+                    type="password"
+                    value={encConfirm}
+                    onChange={(e) => setEncConfirm(e.target.value)}
+                    placeholder={settings.uiLanguage === 'ar' ? 'تأكيد كلمة المرور' : 'Confirm password'}
+                    aria-label={settings.uiLanguage === 'ar' ? 'تأكيد كلمة المرور' : 'Confirm password'}
+                    className="h-9 w-full min-w-0 px-3 text-xs rounded border border-[var(--qalam-border)] bg-[var(--qalam-surface)]"
+                  />
+                </div>
+                {encError && <p className="text-xs text-red-600 dark:text-red-400">{encError}</p>}
+                <button
+                  type="submit"
+                  disabled={encBusy}
+                  data-testid="btn-export-encrypted"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded bg-[#185ABD] hover:bg-[#134A9E] text-white disabled:opacity-50"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  {encBusy
+                    ? settings.uiLanguage === 'ar' ? 'جارٍ التشفير...' : 'Encrypting...'
+                    : settings.uiLanguage === 'ar' ? 'تصدير نسخة مشفّرة' : 'Export Encrypted Backup'}
+                </button>
+              </form>
+
               <p className="text-xs text-[var(--qalam-muted)] leading-relaxed">
                 {settings.uiLanguage === 'ar'
-                  ? 'ملاحظة أمنية شفافة: قفل القراءة فقط داخل المتصفح لا يشفّر ملف المستند بكلمة مرور OOXML. لحماية تشفيرية كاملة عند المشاركة يُنصح بتشفير الملف عبر أداة ضغط أو برنامج مكتبي.'
-                  : 'Security note: browser read-only mode prevents accidental edits locally without applying OOXML password encryption. For cryptographic sharing protection, encrypt exported files externally.'}
+                  ? 'ملاحظة أمنية شفافة: قفل القراءة فقط داخل المتصفح لا يشفّر ملف .docx بكلمة مرور OOXML. للمشاركة المشفّرة استخدم "نسخة احتياطية مشفّرة" أعلاه (يمكن استيرادها مجدداً من قائمة الملفات).'
+                  : 'Security note: local read-only mode does not add OOXML password encryption to .docx files. Use Encrypted Backup above for cryptographically protected storage and sharing.'}
               </p>
             </div>
           )}

@@ -60,7 +60,7 @@ import {
 } from './utils/metrics';
 import {registerCustomFontInBrowser} from './utils/fonts';
 import {sortBibliography} from './utils/citations';
-import {downloadDocx} from './export/docxExport';
+import {downloadDocx, triggerBlobDownload} from './export/docxExport';
 import {downloadOdt} from './export/odtExport';
 import {
   downloadHtml,
@@ -72,6 +72,19 @@ import {
 import {importDocumentFile} from './import/fileImport';
 import {resolveMergeTemplate} from './utils/csv';
 import {getPageDimensionsPx} from './utils/pagination';
+import {MiniToolbar} from './components/MiniToolbar';
+import {
+  convertDigitsToHindi,
+  convertDigitsToLatin,
+  stripArabicTashkeel,
+} from './utils/arabicTools';
+import {
+  decryptBackupPayload,
+  encryptBackupPayload,
+  type EncryptedBackupEnvelope,
+} from './utils/cryptoBackup';
+import {sanitizeFileName} from './utils/sanitize';
+import {PrintStudioModal} from './components/PrintStudioModal';
 
 function makeDocFromTemplate(tpl: DocumentTemplate, settings: AppSettings): DocumentRecord {
   const now = new Date().toISOString();
@@ -136,6 +149,15 @@ export default function App() {
   const [contextMenu, setContextMenu] = useState<{x: number; y: number} | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [pendingEncryptedFile, setPendingEncryptedFile] = useState<{
+    fileName: string;
+    envelope: EncryptedBackupEnvelope;
+    sizeBytes: number;
+  } | null>(null);
+  const [decryptPwd, setDecryptPwd] = useState('');
+  const [decryptError, setDecryptError] = useState('');
+  const [decryptBusy, setDecryptBusy] = useState(false);
+  const [showPrintStudio, setShowPrintStudio] = useState(false);
 
   const saveTimerRef = useRef<number | null>(null);
   const containerScrollRef = useRef<HTMLDivElement | null>(null);
@@ -472,13 +494,27 @@ export default function App() {
     async (file: File) => {
       try {
         const res = await importDocumentFile(file);
+        if (res.encryptedEnvelope) {
+          setPendingEncryptedFile({
+            fileName: file.name,
+            envelope: res.encryptedEnvelope,
+            sizeBytes: file.size,
+          });
+          setDecryptPwd('');
+          setDecryptError('');
+          return;
+        }
         const now = new Date().toISOString();
         const doc: DocumentRecord = {
           id: generateId('doc'),
           title: res.title,
           content: res.jsonDoc || {type: 'doc', content: [{type: 'paragraph'}]},
           direction: res.direction || settings.defaultDirection,
-          pageSettings: {...DEFAULT_PAGE_SETTINGS},
+          pageSettings: {
+            ...DEFAULT_PAGE_SETTINGS,
+            headerText: res.headerText || DEFAULT_PAGE_SETTINGS.headerText,
+            footerText: res.footerText || DEFAULT_PAGE_SETTINGS.footerText,
+          },
           metadata: {
             author: settings.authorName,
             subject: '',
@@ -488,10 +524,10 @@ export default function App() {
             trackChangesEnabled: false,
             proofingLang: settings.defaultProofingLang,
           },
-          comments: [],
+          comments: res.comments ? res.comments : [],
           citations: [],
           citationStyle: 'APA',
-          footnotes: [],
+          footnotes: res.footnotes ? res.footnotes : [],
           customStyles: [],
           mailMerge: structuredClone(DEFAULT_MAIL_MERGE),
           pinned: false,
@@ -521,6 +557,147 @@ export default function App() {
     [editor, pushToast, settings, t.errorPrefix, t.importedSuccess]
   );
 
+  const handleUnlockEncryptedFile = useCallback(async () => {
+    if (!pendingEncryptedFile) return;
+    if (!decryptPwd) {
+      setDecryptError(settings.uiLanguage === 'ar' ? 'يرجى إدخال كلمة المرور.' : 'Please enter the password.');
+      return;
+    }
+    setDecryptBusy(true);
+    setDecryptError('');
+    try {
+      const plaintext = await decryptBackupPayload(pendingEncryptedFile.envelope, decryptPwd);
+      const parsed = JSON.parse(plaintext) as Partial<DocumentRecord>;
+      const now = new Date().toISOString();
+      const restored: DocumentRecord = {
+        ...makeDocFromTemplate(BUILT_IN_TEMPLATES[0], settings),
+        ...parsed,
+        id: generateId('doc'),
+        title: parsed.title || pendingEncryptedFile.fileName.replace(/\.qalam\.enc\.json$/i, ''),
+        content: parsed.content && typeof parsed.content === 'object' ? parsed.content : {type: 'doc', content: [{type: 'paragraph'}]},
+        pageSettings: {...DEFAULT_PAGE_SETTINGS, ...(parsed.pageSettings || {})},
+        metadata: {
+          author: settings.authorName,
+          subject: '',
+          keywords: '',
+          category: 'general',
+          readOnly: false,
+          trackChangesEnabled: false,
+          proofingLang: settings.defaultProofingLang,
+          ...(parsed.metadata || {}),
+        },
+        comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+        citations: Array.isArray(parsed.citations) ? parsed.citations : [],
+        footnotes: Array.isArray(parsed.footnotes) ? parsed.footnotes : [],
+        customStyles: Array.isArray(parsed.customStyles) ? parsed.customStyles : [],
+        mailMerge: parsed.mailMerge || structuredClone(DEFAULT_MAIL_MERGE),
+        pinned: false,
+        deletedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        sizeBytes: pendingEncryptedFile.sizeBytes,
+      };
+      await saveDocument(restored);
+      setDocuments((prev) => [restored, ...prev]);
+      loadedDocIdRef.current = null;
+      setActiveDocId(restored.id);
+      setPendingEncryptedFile(null);
+      setDecryptPwd('');
+      pushToast(
+        settings.uiLanguage === 'ar' ? 'تم فك التشفير واستيراد المستند بنجاح' : 'Encrypted backup decrypted & imported',
+        'success'
+      );
+    } catch {
+      setDecryptError(
+        settings.uiLanguage === 'ar'
+          ? 'كلمة المرور غير صحيحة أو الملف تالف.'
+          : 'Wrong password or corrupted encrypted file.'
+      );
+    } finally {
+      setDecryptBusy(false);
+    }
+  }, [decryptPwd, pendingEncryptedFile, pushToast, settings]);
+
+  const handleExportEncrypted = useCallback(
+    async (password: string) => {
+      if (!activeDoc) return;
+      const envelope = await encryptBackupPayload(JSON.stringify(activeDoc, null, 2), password);
+      const blob = new Blob([JSON.stringify(envelope, null, 2)], {type: 'application/json;charset=utf-8'});
+      triggerBlobDownload(blob, `${sanitizeFileName(activeDoc.title)}.qalam.enc.json`);
+      pushToast(
+        settings.uiLanguage === 'ar' ? 'تم تصدير النسخة الاحتياطية المشفّرة (AES-256)' : 'Encrypted backup exported (AES-256)',
+        'success'
+      );
+    },
+    [activeDoc, pushToast, settings.uiLanguage]
+  );
+
+  const handleArabicTransform = useCallback(
+    (mode: 'stripTashkeel' | 'toHindi' | 'toLatin', selectionOnly = false) => {
+      if (!editor || !activeDoc || activeDoc.metadata.readOnly) return;
+      const {from, to} = editor.state.selection;
+      const useSelection = selectionOnly || from !== to;
+      const rangeFrom = useSelection && from !== to ? from : 0;
+      const rangeTo = useSelection && from !== to ? to : editor.state.doc.content.size;
+      const fn =
+        mode === 'stripTashkeel'
+          ? stripArabicTashkeel
+          : mode === 'toHindi'
+            ? convertDigitsToHindi
+            : convertDigitsToLatin;
+      const replacements: Array<{
+        from: number;
+        to: number;
+        next: string;
+        marks: Parameters<typeof editor.state.schema.text>[1];
+      }> = [];
+      editor.state.doc.nodesBetween(rangeFrom, rangeTo, (node, pos) => {
+        if (!node.isText || !node.text) return;
+        const startOffset = Math.max(0, rangeFrom - pos);
+        const endOffset = Math.min(node.text.length, rangeTo - pos);
+        if (startOffset >= endOffset) return;
+        const slice = node.text.slice(startOffset, endOffset);
+        const converted = fn(slice);
+        if (converted !== slice) {
+          replacements.push({
+            from: pos + startOffset,
+            to: pos + endOffset,
+            next: converted,
+            marks: node.marks,
+          });
+        }
+      });
+      if (replacements.length === 0) {
+        pushToast(
+          settings.uiLanguage === 'ar' ? 'لا يوجد نص يتطلب التحويل' : 'No matching text to transform',
+          'info'
+        );
+        return;
+      }
+      const tr = editor.state.tr;
+      for (let i = replacements.length - 1; i >= 0; i--) {
+        const r = replacements[i];
+        tr.replaceWith(r.from, r.to, editor.state.schema.text(r.next, r.marks));
+      }
+      editor.view.dispatch(tr);
+      editor.commands.focus();
+      const label =
+        mode === 'stripTashkeel'
+          ? settings.uiLanguage === 'ar'
+            ? 'تمت إزالة التشكيل'
+            : 'Tashkeel stripped'
+          : mode === 'toHindi'
+            ? settings.uiLanguage === 'ar'
+              ? 'تم التحويل إلى الأرقام الهندية (١٢٣)'
+              : 'Converted to Arabic-Indic digits'
+            : settings.uiLanguage === 'ar'
+              ? 'تم التحويل إلى الأرقام اللاتينية (123)'
+              : 'Converted to Latin digits';
+      pushToast(label, 'success');
+    },
+    [activeDoc, editor, pushToast, settings.uiLanguage]
+  );
+
   const handleExport = useCallback(
     async (format: 'docx' | 'odt' | 'pdf' | 'html' | 'rtf' | 'md' | 'txt' | 'json') => {
       if (!activeDoc) return;
@@ -531,7 +708,7 @@ export default function App() {
           await downloadOdt(activeDoc);
         } else if (format === 'pdf') {
           setShowBackstage(false);
-          setTimeout(() => window.print(), 200);
+          setShowPrintStudio(true);
           return;
         } else if (format === 'html') {
           downloadHtml(activeDoc, editor?.getHTML() || '');
@@ -562,7 +739,8 @@ export default function App() {
         void handleSaveNow();
       } else if (key === 'p' && activeDoc) {
         e.preventDefault();
-        window.print();
+        setShowBackstage(false);
+        setShowPrintStudio(true);
       } else if (key === 'f' && activeDoc) {
         e.preventDefault();
         setShowNavPane(true);
@@ -697,6 +875,64 @@ export default function App() {
     );
   }
 
+  const decryptModal = pendingEncryptedFile ? (
+    <div
+      className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={settings.uiLanguage === 'ar' ? 'فك تشفير النسخة الاحتياطية' : 'Decrypt Encrypted Backup'}
+    >
+      <div className="w-full max-w-md rounded-xl border border-[var(--qalam-border)] bg-[var(--qalam-surface)] p-5 shadow-2xl">
+        <h2 className="text-base font-bold text-[var(--qalam-text)] mb-1">
+          {settings.uiLanguage === 'ar' ? 'فتح نسخة احتياطية مشفّرة (AES-256)' : 'Unlock Encrypted Backup (AES-256)'}
+        </h2>
+        <p className="text-xs text-[var(--qalam-muted)] mb-3 break-all">{pendingEncryptedFile.fileName}</p>
+        <input
+          type="password"
+          autoFocus
+          value={decryptPwd}
+          onChange={(e) => {
+            setDecryptPwd(e.target.value);
+            setDecryptError('');
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void handleUnlockEncryptedFile();
+          }}
+          placeholder={settings.uiLanguage === 'ar' ? 'أدخل كلمة المرور...' : 'Enter backup password...'}
+          className="w-full px-3 py-2 text-sm rounded-lg border border-[var(--qalam-border)] bg-[var(--qalam-surface-subtle)] text-[var(--qalam-text)] mb-2"
+        />
+        {decryptError && <p className="text-xs text-red-600 dark:text-red-400 mb-2">{decryptError}</p>}
+        <div className="flex items-center justify-end gap-2 mt-3">
+          <button
+            type="button"
+            onClick={() => {
+              setPendingEncryptedFile(null);
+              setDecryptPwd('');
+              setDecryptError('');
+            }}
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--qalam-border)] hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            {t.cancel}
+          </button>
+          <button
+            type="button"
+            disabled={decryptBusy}
+            onClick={() => void handleUnlockEncryptedFile()}
+            className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#185ABD] text-white hover:bg-[#134A9E] disabled:opacity-50"
+          >
+            {decryptBusy
+              ? settings.uiLanguage === 'ar'
+                ? 'جارٍ فك التشفير...'
+                : 'Decrypting...'
+              : settings.uiLanguage === 'ar'
+                ? 'فك التشفير والاستيراد'
+                : 'Unlock & Import'}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   // Start Screen when no active document open
   if (!activeDoc) {
     return (
@@ -805,6 +1041,7 @@ export default function App() {
             setDocuments([]);
           }}
         />
+        {decryptModal}
         <OfflineIndicator lang={settings.uiLanguage} />
         <ToastStack toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
       </>
@@ -812,7 +1049,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[var(--qalam-canvas)] overflow-hidden">
+    <div className="h-dvh w-full max-w-full flex flex-col bg-[var(--qalam-canvas)] overflow-hidden">
       {!focusMode && (
         <>
           <TitleBar
@@ -836,6 +1073,7 @@ export default function App() {
               handleUpdateSettings({theme: settings.theme === 'dark' ? 'light' : 'dark'})
             }
             onOpenSearch={() => setShowNavPane(true)}
+            onOpenPrintStudio={() => setShowPrintStudio(true)}
           />
 
           <Ribbon
@@ -1003,6 +1241,7 @@ export default function App() {
                     : selected.replace(/\b\w/g, (ch) => ch.toUpperCase());
               editor.chain().focus().insertContentAt({from, to}, next).run();
             }}
+            onArabicTransform={(mode) => handleArabicTransform(mode, false)}
           />
         </>
       )}
@@ -1222,6 +1461,8 @@ export default function App() {
             pushToast(t.versionRestored, 'success');
           }}
           onOpenSettings={() => setActiveDialog('settings')}
+          onExportEncrypted={handleExportEncrypted}
+          onOpenPrintStudio={() => setShowPrintStudio(true)}
         />
       )}
 
@@ -1290,6 +1531,26 @@ export default function App() {
         }}
       />
 
+      <MiniToolbar
+        editor={editor}
+        settings={settings}
+        readOnly={activeDoc.metadata.readOnly}
+        onOpenLink={() => setActiveDialog('link')}
+        onAddComment={() => setShowReviewPanel(true)}
+        onTransformSelection={(mode) => handleArabicTransform(mode, true)}
+      />
+
+      {showPrintStudio && (
+        <PrintStudioModal
+          doc={activeDoc}
+          htmlBody={editor?.getHTML() || ''}
+          settings={settings}
+          onClose={() => setShowPrintStudio(false)}
+          onNotify={pushToast}
+        />
+      )}
+
+      {decryptModal}
       <OfflineIndicator lang={settings.uiLanguage} />
       <ToastStack toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
     </div>

@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
-import type {ImportReport} from '../document-model/types';
+import type {DocumentComment, FootnoteEntry, ImportReport} from '../document-model/types';
+import {isEncryptedBackupEnvelope, type EncryptedBackupEnvelope} from '../utils/cryptoBackup';
 import {safeDomPurify} from '../utils/sanitize';
 
 export interface ImportResult {
@@ -7,6 +8,11 @@ export interface ImportResult {
   html?: string;
   jsonDoc?: Record<string, unknown>;
   direction?: 'rtl' | 'ltr';
+  headerText?: string;
+  footerText?: string;
+  footnotes?: FootnoteEntry[];
+  comments?: DocumentComment[];
+  encryptedEnvelope?: EncryptedBackupEnvelope;
   report: ImportReport;
 }
 
@@ -28,6 +34,21 @@ export async function importDocumentFile(file: File): Promise<ImportResult> {
   if (ext === 'json') {
     const raw = await file.text();
     const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (isEncryptedBackupEnvelope(parsed)) {
+      return {
+        title: baseTitle,
+        encryptedEnvelope: parsed,
+        report: {
+          fileName: file.name,
+          format: 'qalam-encrypted',
+          preservedFeatures: ['AES-256-GCM encrypted backup'],
+          unsupportedFeatures: [],
+          warnings: [],
+          originalSizeBytes: file.size,
+          timestamp: now,
+        },
+      };
+    }
     if (parsed.content && typeof parsed.content === 'object') {
       return {
         title: typeof parsed.title === 'string' ? parsed.title : baseTitle,
@@ -49,9 +70,20 @@ export async function importDocumentFile(file: File): Promise<ImportResult> {
 
   if (ext === 'docx') {
     const buf = await file.arrayBuffer();
-    // Inspect OOXML package for unsupported features so we report transparently
     const unsupported: string[] = [];
     const warnings: string[] = [];
+    const preserved = ['Paragraphs & Headings', 'Bold/Italic/Underline', 'Tables', 'Lists', 'Links', 'Embedded images'];
+    let headerText: string | undefined;
+    let footerText: string | undefined;
+    const footnotes: FootnoteEntry[] = [];
+    const comments: DocumentComment[] = [];
+
+    const extractXmlText = (xml: string) =>
+      Array.from(xml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi))
+        .map((m) => m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'))
+        .join('')
+        .trim();
+
     try {
       const zip = await JSZip.loadAsync(buf);
       const docXml = await zip.file('word/document.xml')?.async('text');
@@ -63,7 +95,64 @@ export async function importDocumentFile(file: File): Promise<ImportResult> {
         if (/<w:txbxContent\b/i.test(docXml)) unsupported.push('Floating Word Text Boxes');
         if (/<m:oMath\b/i.test(docXml)) unsupported.push('Native OMML Equations (review formatting)');
       }
-      if (zip.file('word/comments.xml')) unsupported.push('Word Comment Threads');
+
+      // Extract header/footer text
+      const headerXml = await zip.file('word/header1.xml')?.async('text');
+      if (headerXml) {
+        const hTxt = extractXmlText(headerXml);
+        if (hTxt) {
+          headerText = hTxt;
+          preserved.push('Header');
+        }
+      }
+      const footerXml = await zip.file('word/footer1.xml')?.async('text');
+      if (footerXml) {
+        const fTxt = extractXmlText(footerXml);
+        if (fTxt) {
+          footerText = fTxt;
+          preserved.push('Footer');
+        }
+      }
+
+      // Extract real OOXML footnotes
+      const fnXml = await zip.file('word/footnotes.xml')?.async('text');
+      if (fnXml) {
+        const fnMatches = Array.from(fnXml.matchAll(/<w:footnote\b[^>]*w:id="(\d+)"[^>]*>([\s\S]*?)<\/w:footnote>/gi));
+        for (const m of fnMatches) {
+          const idNum = Number(m[1]);
+          if (idNum <= 0) continue; // skip Word separator entries (-1, 0)
+          const text = extractXmlText(m[2]);
+          if (text) {
+            footnotes.push({id: `fn-${idNum}`, number: idNum, text, kind: 'footnote'});
+          }
+        }
+        if (footnotes.length > 0) preserved.push(`Footnotes (${footnotes.length})`);
+      }
+
+      // Extract real OOXML comments
+      const cmXml = await zip.file('word/comments.xml')?.async('text');
+      if (cmXml) {
+        const cmMatches = Array.from(cmXml.matchAll(/<w:comment\b([^>]*)>([\s\S]*?)<\/w:comment>/gi));
+        for (const m of cmMatches) {
+          const attrs = m[1] || '';
+          const author = attrs.match(/w:author="([^"]*)"/i)?.[1] || 'Reviewer';
+          const date = attrs.match(/w:date="([^"]*)"/i)?.[1] || now;
+          const idStr = attrs.match(/w:id="([^"]*)"/i)?.[1] || String(comments.length + 1);
+          const content = extractXmlText(m[2]);
+          if (content) {
+            comments.push({
+              id: `c-imp-${idStr}`,
+              author,
+              content,
+              quotedText: '',
+              createdAt: date,
+              resolved: false,
+              replies: [],
+            });
+          }
+        }
+        if (comments.length > 0) preserved.push(`Comments (${comments.length})`);
+      }
     } catch {
       warnings.push('Could not inspect OOXML metadata.');
     }
@@ -77,10 +166,14 @@ export async function importDocumentFile(file: File): Promise<ImportResult> {
       title: baseTitle,
       html: cleanHtml,
       direction: detectDirection(cleanHtml),
+      headerText,
+      footerText,
+      footnotes: footnotes.length ? footnotes : undefined,
+      comments: comments.length ? comments : undefined,
       report: {
         fileName: file.name,
         format: 'docx',
-        preservedFeatures: ['Paragraphs & Headings', 'Bold/Italic/Underline', 'Tables', 'Lists', 'Links', 'Embedded images'],
+        preservedFeatures: preserved,
         unsupportedFeatures: unsupported,
         warnings: [...warnings, ...msgs],
         originalSizeBytes: file.size,

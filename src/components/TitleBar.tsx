@@ -5,6 +5,7 @@ import {
   Home,
   Loader2,
   Moon,
+  Printer,
   Redo2,
   Save,
   Search,
@@ -30,6 +31,7 @@ interface TitleBarProps {
   onToggleLanguage: () => void;
   onToggleTheme: () => void;
   onOpenSearch: () => void;
+  onOpenPrintStudio: () => void;
 }
 
 export function TitleBar({
@@ -46,6 +48,7 @@ export function TitleBar({
   onToggleLanguage,
   onToggleTheme,
   onOpenSearch,
+  onOpenPrintStudio,
 }: TitleBarProps) {
   const t = getTranslations(settings.uiLanguage);
   const [editing, setEditing] = useState(false);
@@ -166,8 +169,20 @@ export function TitleBar({
         </span>
       </div>
 
-      {/* Zone 3: Search, Language Toggle, Theme Toggle, PWA */}
+      {/* Zone 3: Print Studio, Search, Language Toggle, Theme Toggle, PWA */}
       <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenPrintStudio}
+          data-testid="titlebar-btn-print-studio"
+          title={settings.uiLanguage === 'ar' ? 'مطبعة قلم — استوديو الطباعة (Ctrl+P)' : 'Qalam Print Studio (Ctrl+P)'}
+          aria-label={settings.uiLanguage === 'ar' ? 'استوديو الطباعة' : 'Print Studio'}
+          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium bg-white/12 hover:bg-white/25 rounded text-white transition-colors whitespace-nowrap shrink-0"
+        >
+          <Printer className="w-3.5 h-3.5" />
+          <span className="hidden xl:inline">{settings.uiLanguage === 'ar' ? 'طباعة' : 'Print'}</span>
+        </button>
+
         <button
           type="button"
           onClick={onOpenSearch}
