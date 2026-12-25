@@ -47,6 +47,13 @@
     outline: 2px solid var(--qalam-accent);
     outline-offset: 1px;
   }
+
+  .ProseMirror:focus,
+  .ProseMirror:focus-visible,
+  [contenteditable="true"]:focus,
+  [contenteditable="true"]:focus-visible {
+    outline: none !important;
+  }
 }
 
 .tabular-nums {
