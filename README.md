@@ -1,11 +1,31 @@
-<div align="center">
+# قلم — Qalam Document Studio
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+معالج مستندات احترافي متكامل يعمل داخل المتصفح بمستوى تجربة برامج Office المكتبية، مع دعم كامل للغتين **العربية (RTL)** والإنجليزية **(LTR)**، وتخطيط صفحات حقيقي، وتخزين محلي آمن عبر **IndexedDB**، واستيراد وتصدير ملفات **DOCX / ODT / PDF / HTML / RTF / Markdown / TXT / JSON**.
 
-  <h1>Built with AI Studio</h2>
+## المزايا الرئيسية
+- **محرك تحرير منظم (Tiptap v3 / ProseMirror)** يحافظ على هيكل المستند وتنسيقاته وتاريخ التراجع والإعادة.
+- **نظام صفحات وتخطيط متكامل**: A4 / A3 / A5 / Letter / Legal / Tabloid، عمودي/أفقي، هوامش جاهزة ومخصصة، أعمدة، رؤوس وتذييلات، أرقام صفحات (123 / ١٢٣ / Roman)، فواصل صفحات ومقاطع، حدود ولون الصفحة، علامة مائية، ومسطرة (cm / in).
+- **شريط أدوات Ribbon** بـ 9 تبويبات أساسية + 3 تبويبات سياقية للجداول والصور والأشكال، مع شاشة **ملف Backstage** كاملة.
+- **الخطوط والعربية**: خطوط عربية مدمجة (`IBM Plex Sans Arabic`, `Cairo`, `Tajawal`, `Amiri`, `Noto Naskh Arabic`, `Noto Sans Arabic`, `Scheherazade New`) مع دعم رفع خطوط خاصة (`TTF / OTF / WOFF2`).
+- **عناصر متقدمة**: جداول (إدراج/حذف/دمج/تقسيم/أنماط/RTL/تظليل)، صور (تغيير حجم، تدوير، عكس، قص، التفاف نص)، أشكال SVG، مخططات بيانية SVG تفاعلية، معادلات علمية **KaTeX**، مربعات نص، إشارات مرجعية، حواشي سفلية/ختامية، وجدول محتويات حي يتحدث تلقائياً.
+- **المراجعة ودمج المراسلات**: تعليقات مترابطة (إضافة، رد، حل، حذف)، تعقب التغييرات مع قبول/رفض فردي أو جماعي، تدقيق إملائي محلي عربي/إنجليزي مع قاموس شخصي، مقارنة مستندين، ودمج مراسلات حقيقي عبر استيراد **CSV**.
+- **الخصوصية والعمل دون إنترنت (PWA)**: جميع المستندات تُحفظ محلياً في IndexedDB ولا تُرسل لأي خادم خارجي.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## التشغيل محلياً
+```bash
+npm install
+npm run dev      # خادم التطوير على http://localhost:3000
+npm run lint     # فحص TypeScript
+npm run build    # بناء نسخة الإنتاج في dist/
+npm run preview  # معاينة نسخة الإنتاج محلياً
+```
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+يمكن أيضاً استخدام `scripts/start.sh` (Linux/macOS) أو `scripts/start.bat` (Windows).
 
-</div>
+## الاختبارات الآلية
+```bash
+npx --yes tsx --test src/utils/core.test.ts
+```
+
+## النشر عبر GitHub Pages
+المشروع يحتوي على ملف `.github/workflows/deploy.yml` جاهز للبناء والنشر التلقائي إلى GitHub Pages عند الدفع إلى فرع `main` باستخدام `VITE_BASE_PATH=./` لضمان عمل جميع المسارات والملفات والأيقونات بشكل صحيح.

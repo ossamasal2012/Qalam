@@ -1,0 +1,507 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-ui: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    --qalam-accent: #185ABD;
+    --qalam-accent-hover: #134A9E;
+    --qalam-accent-soft: #EBF2FC;
+    --qalam-canvas: #E6E8EC;
+    --qalam-surface: #FFFFFF;
+    --qalam-surface-subtle: #F5F6F8;
+    --qalam-border: #DADDE2;
+    --qalam-text: #1E232A;
+    --qalam-muted: #5B6472;
+  }
+
+  .dark {
+    --qalam-accent: #4A8FE7;
+    --qalam-accent-hover: #64A1EE;
+    --qalam-accent-soft: #1E2E46;
+    --qalam-canvas: #14161A;
+    --qalam-surface: #1E2127;
+    --qalam-surface-subtle: #252932;
+    --qalam-border: #343945;
+    --qalam-text: #EDF0F5;
+    --qalam-muted: #9BA4B5;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-ui);
+    background-color: var(--qalam-canvas);
+    color: var(--qalam-text);
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--qalam-accent);
+    outline-offset: 1px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek desktop scrollbars */
+.qalam-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.qalam-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.qalam-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 110, 125, 0.35);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.qalam-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 110, 125, 0.58);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* Paginated document canvas */
+.qalam-page-sheet {
+  background-color: var(--page-bg, #ffffff);
+  color: #1a1d21;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.09), 0 8px 24px rgba(0, 0, 0, 0.06);
+  position: relative;
+  box-sizing: border-box;
+  transition: box-shadow 150ms ease;
+}
+
+.qalam-page-sheet.gridlines-on::before {
+  content: "";
+  position: absolute;
+  inset: var(--margin-top, 96px) var(--margin-right, 96px) var(--margin-bottom, 96px) var(--margin-left, 96px);
+  background-image:
+    linear-gradient(to right, rgba(24, 90, 189, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 90, 189, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ProseMirror / Tiptap document typography */
+.qalam-prosemirror {
+  outline: none;
+  position: relative;
+  z-index: 1;
+  min-height: 200px;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  unicode-bidi: plaintext;
+}
+
+.qalam-prosemirror p {
+  margin-top: 0;
+  margin-bottom: 0.55em;
+  line-height: 1.6;
+}
+
+.qalam-prosemirror h1 {
+  font-size: 2em;
+  font-weight: 700;
+  line-height: 1.25;
+  margin-top: 0.8em;
+  margin-bottom: 0.4em;
+  color: #123e7a;
+}
+
+.qalam-prosemirror h2 {
+  font-size: 1.5em;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 0.7em;
+  margin-bottom: 0.35em;
+  color: #185ABD;
+}
+
+.qalam-prosemirror h3 {
+  font-size: 1.22em;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-top: 0.6em;
+  margin-bottom: 0.3em;
+  color: #21354f;
+}
+
+.qalam-prosemirror h4 {
+  font-size: 1.08em;
+  font-weight: 600;
+  margin-top: 0.5em;
+  margin-bottom: 0.25em;
+  color: #31435a;
+}
+
+.qalam-prosemirror h5 {
+  font-size: 0.98em;
+  font-weight: 600;
+  margin-top: 0.45em;
+  margin-bottom: 0.2em;
+  color: #42526a;
+}
+
+.qalam-prosemirror h6 {
+  font-size: 0.9em;
+  font-weight: 600;
+  margin-top: 0.4em;
+  margin-bottom: 0.2em;
+  color: #5b6677;
+}
+
+.qalam-prosemirror ul {
+  list-style-type: disc;
+  padding-inline-start: 1.6em;
+  margin-bottom: 0.55em;
+}
+
+.qalam-prosemirror ol {
+  list-style-type: decimal;
+  padding-inline-start: 1.6em;
+  margin-bottom: 0.55em;
+}
+
+.qalam-prosemirror li {
+  margin-bottom: 0.2em;
+}
+
+.qalam-prosemirror li > ul {
+  list-style-type: circle;
+  margin-top: 0.2em;
+  margin-bottom: 0.2em;
+}
+
+.qalam-prosemirror li > ul > li > ul {
+  list-style-type: square;
+}
+
+.qalam-prosemirror blockquote {
+  margin: 0.7em 0;
+  padding: 0.55em 1.1em;
+  border-inline-start: 3px solid #185ABD;
+  background-color: #f4f7fc;
+  color: #334155;
+  font-style: italic;
+}
+
+.qalam-prosemirror pre {
+  background: #f4f5f7;
+  border: 1px solid #dfe3e8;
+  border-radius: 4px;
+  padding: 0.75em 1em;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  direction: ltr;
+  text-align: left;
+  overflow-x: auto;
+  margin: 0.6em 0;
+}
+
+.qalam-prosemirror code {
+  background: #f0f2f5;
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.qalam-prosemirror a {
+  color: #185ABD;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.qalam-prosemirror hr {
+  border: none;
+  border-top: 1px solid #cbd2dc;
+  margin: 1em 0;
+}
+
+/* Tables inside ProseMirror */
+.qalam-prosemirror table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.75em 0;
+  table-layout: fixed;
+  overflow: hidden;
+  page-break-inside: auto;
+}
+
+.qalam-prosemirror tr {
+  page-break-inside: avoid;
+  page-break-after: auto;
+}
+
+.qalam-prosemirror thead {
+  display: table-header-group;
+}
+
+.qalam-prosemirror td,
+.qalam-prosemirror th {
+  border: 1px solid #9aa5b4;
+  padding: 6px 10px;
+  vertical-align: top;
+  position: relative;
+  min-width: 48px;
+  box-sizing: border-box;
+}
+
+.qalam-prosemirror th {
+  background-color: #e9eff8;
+  font-weight: 700;
+  color: #12263f;
+}
+
+.qalam-prosemirror .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(24, 90, 189, 0.16);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.qalam-prosemirror .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background-color: #185ABD;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.qalam-prosemirror table.table-striped tbody tr:nth-child(even) td {
+  background-color: #f6f8fb;
+}
+
+.qalam-prosemirror table.table-borderless td,
+.qalam-prosemirror table.table-borderless th {
+  border-color: transparent;
+}
+
+.qalam-prosemirror table.table-dark-header th {
+  background-color: #185ABD;
+  color: #ffffff;
+  border-color: #124594;
+}
+
+.qalam-prosemirror table.table-minimal td,
+.qalam-prosemirror table.table-minimal th {
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  border-bottom: 1px solid #cbd2dc;
+}
+
+.qalam-prosemirror table.table-minimal th {
+  background-color: transparent;
+  border-bottom: 2px solid #185ABD;
+}
+
+/* Formatting marks (¶) mode */
+.show-marks .qalam-prosemirror p::after,
+.show-marks .qalam-prosemirror h1::after,
+.show-marks .qalam-prosemirror h2::after,
+.show-marks .qalam-prosemirror h3::after,
+.show-marks .qalam-prosemirror h4::after,
+.show-marks .qalam-prosemirror li > p::after {
+  content: "¶";
+  color: #6b91c9;
+  font-size: 0.78em;
+  margin-inline-start: 4px;
+  font-weight: 400;
+  opacity: 0.7;
+  user-select: none;
+}
+
+/* Show text boundaries */
+.show-boundaries .qalam-prosemirror p,
+.show-boundaries .qalam-prosemirror h1,
+.show-boundaries .qalam-prosemirror h2,
+.show-boundaries .qalam-prosemirror h3 {
+  outline: 1px dashed rgba(100, 116, 139, 0.3);
+}
+
+/* Comments highlight mark */
+.qalam-comment-mark {
+  background-color: rgba(250, 204, 21, 0.28);
+  border-bottom: 2px solid #d97706;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.qalam-comment-mark.active-comment {
+  background-color: rgba(250, 204, 21, 0.5);
+}
+
+/* Track changes marks */
+ins.qalam-track-ins {
+  color: #14532d;
+  background-color: rgba(34, 197, 94, 0.16);
+  text-decoration: underline;
+  text-decoration-color: #16a34a;
+  text-underline-offset: 2px;
+}
+
+del.qalam-track-del {
+  color: #991b1b;
+  background-color: rgba(239, 68, 68, 0.14);
+  text-decoration: line-through;
+  text-decoration-color: #dc2626;
+}
+
+/* Multi-column layout */
+.qalam-columns-2 {
+  column-count: 2;
+  column-gap: 32px;
+  column-rule: 1px solid #d4d9e1;
+}
+.qalam-columns-3 {
+  column-count: 3;
+  column-gap: 24px;
+  column-rule: 1px solid #d4d9e1;
+}
+
+/* Placeholder styling */
+.qalam-prosemirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: inline-start;
+  color: #94a3b8;
+  pointer-events: none;
+  height: 0;
+}
+
+/* Page break indicator in editor */
+.qalam-page-break {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 24px -2px;
+  padding: 6px 0;
+  user-select: none;
+  cursor: default;
+}
+
+.qalam-page-break::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  border-top: 2px dashed #94a3b8;
+}
+
+.qalam-page-break-label {
+  position: relative;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 12px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+}
+
+/* Print / Vector PDF rules */
+@media print {
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .qalam-print-canvas {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    display: block !important;
+  }
+
+  .qalam-print-zoom-wrapper {
+    transform: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+
+  .qalam-page-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    min-height: auto !important;
+    background: var(--page-bg, #ffffff) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .qalam-page-sheet.gridlines-on::before {
+    display: none !important;
+  }
+
+  .qalam-page-break {
+    display: block !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    visibility: hidden !important;
+  }
+
+  .qalam-page-break::before,
+  .qalam-page-break-label {
+    display: none !important;
+  }
+
+  .qalam-prosemirror table {
+    page-break-inside: auto !important;
+  }
+  .qalam-prosemirror tr {
+    page-break-inside: avoid !important;
+  }
+  .qalam-prosemirror h1,
+  .qalam-prosemirror h2,
+  .qalam-prosemirror h3 {
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  .qalam-visual-page-guide {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Qalam — معالج المستندات الاحترافي",
+  "description": "معالج مستندات مكتبي متكامل يعمل في المتصفح بواجهة عربية وإنجليزية كاملة، مع دعم صفحات حقيقية، جداول، معادلات، مخططات، تعقب تغييرات، دمج مراسلات، وتصدير/استيراد DOCX وODT وPDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
